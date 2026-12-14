@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { permissions } = require('../config/permissions');
 
 const protect = async (req, res, next) => {
   try {
@@ -24,12 +25,11 @@ const protect = async (req, res, next) => {
   }
 };
 
-const authorize = (...roles) => (req, res, next) => {
-  if (!roles.includes(req.user.role)) {
-    res.status(403);
-    return next(new Error('Forbidden: insufficient role'));
-  }
-  next();
+const authorize = (permission, allowIf) => async (req, res, next) => {
+  if (permissions[req.user.role]?.[permission]) return next();
+  if (allowIf && await allowIf(req)) return next();
+  res.status(403);
+  return next(new Error('Forbidden: insufficient permission'));
 };
 
 module.exports = { protect, authorize };
