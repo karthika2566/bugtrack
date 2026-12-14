@@ -27,16 +27,45 @@ export default function Login() {
   };
 
   return (
-    <div className="auth-card">
-      <h1>🐞 BugTrack</h1>
-      <h2>Login</h2>
-      {error && <p className="error">{error}</p>}
-      <form onSubmit={submit}>
-        <input name="email" type="email" placeholder="Email" value={form.email} onChange={onChange} required />
-        <input name="password" type="password" placeholder="Password" value={form.password} onChange={onChange} required />
-        <button disabled={loading}>{loading ? 'Please wait...' : 'Login'}</button>
-      </form>
-      <p>No account? <Link to="/register">Register</Link></p>
+    <div className="auth-page">
+      <section className="auth-story">
+        <Link className="auth-brand" to="/"><span className="auth-brand-mark">B</span> BugTrack</Link>
+        <div className="auth-story-copy">
+          <span className="eyebrow">ENGINEERING OPERATIONS</span>
+          <h1>Ship better software.<br /><em>Fix with confidence.</em></h1>
+          <p>One command center for incident triage, delivery health, and the teams behind every fix.</p>
+          <div className="auth-highlights">
+            <span><i /> Real-time issue visibility</span>
+            <span><i /> SLA-aware prioritization</span>
+            <span><i /> Built for engineering teams</span>
+          </div>
+        </div>
+        <span className="auth-story-footer">BUGTRACK <i /> ENGINEERING CONTROL PLANE</span>
+      </section>
+
+      <main className="auth-content">
+        <section className="auth-card">
+          <div className="auth-card-brand"><span className="auth-brand-mark">B</span> BugTrack</div>
+          <span className="eyebrow">WELCOME BACK</span>
+          <h2>Sign in to your workspace</h2>
+          <p className="auth-description">Enter your credentials to continue to your issue dashboard.</p>
+          {error && <p className="notice notice-error" role="alert">{error}</p>}
+          <form onSubmit={submit}>
+            <label>Email address
+              <input name="email" type="email" autoComplete="email" placeholder="you@company.com"
+                value={form.email} onChange={onChange} required />
+            </label>
+            <label>Password
+              <input name="password" type="password" autoComplete="current-password" placeholder="Enter your password"
+                value={form.password} onChange={onChange} required />
+            </label>
+            <button className="button-primary auth-submit" disabled={loading}>
+              {loading ? 'Signing in...' : 'Sign in'} <span>→</span>
+            </button>
+          </form>
+          <p className="auth-switch">New to BugTrack? <Link to="/register">Create an account</Link></p>
+        </section>
+      </main>
     </div>
   );
 }

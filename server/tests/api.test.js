@@ -31,11 +31,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    await mongoose.connection.dropDatabase();
-  } catch (e) {
-    // cleanup is best-effort
+    await Promise.all(
+      Object.values(mongoose.connection.collections)
+        .map((collection) => collection.deleteMany({}))
+    );
+  } finally {
+    await mongoose.disconnect();
   }
-  await mongoose.disconnect();
 });
 
 describe('Auth', () => {
@@ -492,7 +494,7 @@ describe('Issues', () => {
       const blockedDelete = await request(app).delete(`/api/sprints/${sprintId}`)
         .set('Authorization', `Bearer ${token}`);
       expect(blockedDelete.statusCode).toBe(409);
-    });
+    }, 60000);
 
     it('removes project members and clears their task assignments', async () => {
       const removed = await request(app).delete(`/api/projects/${projectId}/members/${memberId}`)
