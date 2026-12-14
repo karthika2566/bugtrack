@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 
 const STATUSES = ['open', 'in-progress', 'in-review', 'done'];
 const PRIORITIES = ['low', 'medium', 'high', 'critical'];
+const REFRESH_INTERVAL = 15000;
 const NEXT = {
   open: ['in-progress'],
   'in-progress': ['open', 'in-review'],
@@ -22,11 +23,14 @@ export default function Issues() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [form, setForm] = useState({ title: '', description: '', priority: 'medium' });
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({ title: '', description: '', priority: 'medium' });
+  const [commentDrafts, setCommentDrafts] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (background = false) => {
+    if (!background) setLoading(true);
     try {
       const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
       const [list, st] = await Promise.all([
@@ -40,11 +44,15 @@ export default function Issues() {
     } catch (e) {
       setError(errMsg(e));
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [filters, page]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const interval = setInterval(() => load(true), REFRESH_INTERVAL);
+    return () => clearInterval(interval);
+  }, [load]);
 
   useEffect(() => {
     if (isStaff) {
@@ -53,7 +61,15 @@ export default function Issues() {
   }, [isStaff]);
 
   const act = async (fn) => {
-    try { await fn(); await load(); setError(''); } catch (e) { setError(errMsg(e)); }
+    try {
+      await fn();
+      setError('');
+      await load();
+      return true;
+    } catch (e) {
+      setError(errMsg(e));
+      return false;
+    }
   };
 
   const create = (e) => {
@@ -66,6 +82,27 @@ export default function Issues() {
   };
 
   const update = (id, body) => act(() => api.put(`/issues/${id}`, body));
+  const startEdit = (issue) => {
+    setEditingId(issue._id);
+    setEditForm({
+      title: issue.title,
+      description: issue.description || '',
+      priority: issue.priority,
+    });
+  };
+  const saveEdit = async (e, id) => {
+    e.preventDefault();
+    if (await act(() => api.put(`/issues/${id}`, editForm))) setEditingId(null);
+  };
+  const addComment = (e, id) => {
+    e.preventDefault();
+    const body = (commentDrafts[id] || '').trim();
+    if (!body) return;
+    act(async () => {
+      await api.post(`/issues/${id}/comments`, { body });
+      setCommentDrafts((drafts) => ({ ...drafts, [id]: '' }));
+    });
+  };
   const remove = (id) => {
     if (window.confirm('Delete this issue?')) act(() => api.delete(`/issues/${id}`));
   };
@@ -121,6 +158,7 @@ export default function Issues() {
           {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
         </select>
       </section>
+      <p className="live-status">Issue list refreshes every 15 seconds.</p>
 
       {loading && <p>Loading...</p>}
       {!loading && issues.length === 0 && <p className="empty">No issues found.</p>}
@@ -128,13 +166,30 @@ export default function Issues() {
       <section className="list">
         {issues.map((i) => {
           const canDelete = i.reporter?._id === user.id || user.role === 'admin';
+          const canEdit = i.reporter?._id === user.id || isStaff;
+          const isEditing = editingId === i._id;
           return (
             <article className="card issue" key={i._id}>
               <div className="issue-top">
                 <h4>{i.title}</h4>
                 <span className={`badge p-${i.priority}`}>{i.priority}</span>
               </div>
-              {i.description && <p className="desc">{i.description}</p>}
+              {isEditing ? (
+                <form className="edit-form" onSubmit={(e) => saveEdit(e, i._id)}>
+                  <input aria-label="Issue title" maxLength={120} required value={editForm.title}
+                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+                  <textarea aria-label="Issue description" value={editForm.description}
+                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
+                  <select aria-label="Issue priority" value={editForm.priority}
+                    onChange={(e) => setEditForm({ ...editForm, priority: e.target.value })}>
+                    {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                  </select>
+                  <div className="actions">
+                    <button type="submit">Save changes</button>
+                    <button className="ghost" type="button" onClick={() => setEditingId(null)}>Cancel</button>
+                  </div>
+                </form>
+              ) : i.description ? <p className="desc">{i.description}</p> : null}
               <p className="meta">
                 Reported by {i.reporter?.name || 'unknown'} · {new Date(i.createdAt).toLocaleDateString()}
               </p>
@@ -161,7 +216,27 @@ export default function Issues() {
                   </>
                 )}
                 {canDelete && <button className="danger" onClick={() => remove(i._id)}>Delete</button>}
+                {canEdit && !isEditing && <button className="ghost" onClick={() => startEdit(i)}>Edit</button>}
               </div>
+              <details className="comments">
+                <summary>Comments ({i.comments?.length || 0})</summary>
+                <div className="comment-list">
+                  {(i.comments || []).map((comment) => (
+                    <div className="comment" key={comment._id}>
+                      <p>{comment.body}</p>
+                      <span className="meta">
+                        {comment.author?.name || 'unknown'} · {new Date(comment.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <form className="comment-form" onSubmit={(e) => addComment(e, i._id)}>
+                  <textarea aria-label="Add a comment" placeholder="Write a comment..."
+                    maxLength={2000} required value={commentDrafts[i._id] || ''}
+                    onChange={(e) => setCommentDrafts({ ...commentDrafts, [i._id]: e.target.value })} />
+                  <button type="submit">Add comment</button>
+                </form>
+              </details>
             </article>
           );
         })}

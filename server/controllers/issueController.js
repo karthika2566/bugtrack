@@ -33,6 +33,7 @@ exports.getIssues = asyncHandler(async (req, res) => {
     Issue.find(filter)
       .populate('reporter', 'name email')
       .populate('assignee', 'name email')
+      .populate('comments.author', 'name email')
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * lim)
       .limit(lim),
@@ -45,12 +46,29 @@ exports.getIssues = asyncHandler(async (req, res) => {
 exports.getIssue = asyncHandler(async (req, res) => {
   const issue = await Issue.findById(req.params.id)
     .populate('reporter', 'name email')
-    .populate('assignee', 'name email');
+    .populate('assignee', 'name email')
+    .populate('comments.author', 'name email');
   if (!issue) {
     res.status(404);
     throw new Error('Issue not found');
   }
   res.json({ success: true, issue });
+});
+
+exports.addComment = asyncHandler(async (req, res) => {
+  const issue = await Issue.findById(req.params.id);
+  if (!issue) {
+    res.status(404);
+    throw new Error('Issue not found');
+  }
+
+  issue.comments.push({ body: req.body.body, author: req.user._id });
+  await issue.save();
+  await issue.populate('comments.author', 'name email');
+  res.status(201).json({
+    success: true,
+    comment: issue.comments[issue.comments.length - 1],
+  });
 });
 
 exports.updateIssue = asyncHandler(async (req, res) => {

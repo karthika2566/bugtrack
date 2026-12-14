@@ -36,4 +36,14 @@ router
   )
   .delete(c.deleteIssue);
 
+router.post(
+  '/:id/comments',
+  [
+    body('body').trim().notEmpty().withMessage('Comment cannot be empty')
+      .isLength({ max: 2000 }).withMessage('Comment must be 2000 characters or fewer'),
+  ],
+  validate,
+  c.addComment
+);
+
 module.exports = router;
